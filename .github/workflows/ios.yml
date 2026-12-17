@@ -166,8 +166,21 @@ jobs:
           KEY_DIR="$HOME/.appstoreconnect/private_keys"
           mkdir -p "$KEY_DIR"
           KEY_PATH="$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
-          printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+          # 貼り付けの揺れ（Windows の改行 CR・前後の空白・1行に潰れた貼り付け）を吸収して PEM を組み直す。値は表示しない
+          BODY=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d ' \t\n')
+          {
+            echo "-----BEGIN PRIVATE KEY-----"
+            printf '%s' "$BODY" | fold -w 64
+            echo
+            echo "-----END PRIVATE KEY-----"
+          } > "$KEY_PATH"
           chmod 600 "$KEY_PATH"
+          # 形だけ確かめる（中身は出さない）。App Store Connect の .p8 はデコードすると 138 バイト前後
+          if ! printf '%s' "$BODY" | base64 --decode > /dev/null 2>&1; then
+            echo "::error::ASC_KEY_P8 の中身が鍵の形になっていません（BEGIN から END までを全部貼り直してください）"
+            exit 1
+          fi
+          echo "鍵の形：本文 ${#BODY} 文字・デコード後 $(printf '%s' "$BODY" | base64 --decode | wc -c | tr -d ' ') バイト"
           echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
       - name: archive（自動署名）
