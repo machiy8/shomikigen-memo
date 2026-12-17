@@ -184,6 +184,8 @@ jobs:
           echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
       - name: archive（自動署名）
+        # archive は署名せずに作る。自動署名だと開発用プロファイルを作ろうとして「登録端末が0台」で止まるため（2026-12-17）。
+        # 署名は次の .ipa 書き出しで App Store 配布用（端末登録不要）として行う
         run: |
           set -o pipefail
           xcodebuild \
@@ -198,6 +200,8 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             archive | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
           grep -q "ARCHIVE SUCCEEDED" "$RUNNER_TEMP/archive.log"
