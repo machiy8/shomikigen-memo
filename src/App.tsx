@@ -1,5 +1,7 @@
 ﻿import { ChangeEvent, DragEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { useAppDialog } from "./components/AppDialog";
 import type { ExpiryItem, FilterMode } from "./types";
 import {
   formatDaysLabel,
@@ -127,6 +129,10 @@ function App() {
   const [resumeFormAfterCategories, setResumeFormAfterCategories] = useState(false);
   const [categoryAddedForForm, setCategoryAddedForForm] = useState<string | null>(null);
   const native = isNativeApp();
+  // iPhone 版には「前の版」が無いので、Android の作り替え向けの引っ越し案内は出さない
+  const isIos = native && Capacitor.getPlatform() === "ios";
+  // window.alert / confirm / prompt の代わり（iOS ではボタンが英語になるため）
+  const { showAlert, showConfirm, showPrompt, cancelDialog, isDialogOpen, dialogElement } = useAppDialog();
   const [notifySettings, setNotifySettings] = useState<NotificationSettings>(() =>
     loadNotificationSettings()
   );
@@ -182,13 +188,16 @@ function App() {
   }, [native]);
 
   // Android の戻るボタン：開いている画面を閉じる。何も開いていなければアプリを閉じる
-  const backStateRef = useRef({ isFormOpen, isMaintenanceOpen, consumingItem, viewMode, openMenuId, isNotifyPromptOpen });
-  backStateRef.current = { isFormOpen, isMaintenanceOpen, consumingItem, viewMode, openMenuId, isNotifyPromptOpen };
+  const backStateRef = useRef({ isFormOpen, isMaintenanceOpen, consumingItem, viewMode, openMenuId, isNotifyPromptOpen, isDialogOpen });
+  backStateRef.current = { isFormOpen, isMaintenanceOpen, consumingItem, viewMode, openMenuId, isNotifyPromptOpen, isDialogOpen };
+  const cancelDialogRef = useRef(cancelDialog);
+  cancelDialogRef.current = cancelDialog;
   useEffect(() => {
     if (!native) return;
     const back = CapApp.addListener("backButton", () => {
       const state = backStateRef.current;
-      if (state.isNotifyPromptOpen) answerNotifyPromptRef.current(false);
+      if (state.isDialogOpen) cancelDialogRef.current();
+      else if (state.isNotifyPromptOpen) answerNotifyPromptRef.current(false);
       else if (state.consumingItem) setConsumingItem(null);
       else if (state.isFormOpen) closeFormRef.current();
       else if (state.isMaintenanceOpen) setIsMaintenanceOpen(false);
@@ -230,7 +239,7 @@ function App() {
       const granted = await ensureNotificationPermission().catch(() => false);
       if (!granted) {
         setPermissionBlocked(true);
-        window.alert(
+        void showAlert(
           "通知が許可されていません。端末の「設定」→「アプリ」→「賞味期限メモ」→「通知」から許可してから、もう一度オンにしてください。"
         );
         return;
@@ -239,7 +248,7 @@ function App() {
     }
 
     if (!saveNotificationSettings(next)) {
-      window.alert(SAVE_FAILED_MESSAGE);
+      void showAlert(SAVE_FAILED_MESSAGE);
       return;
     }
     setNotifySettings(next);
@@ -284,7 +293,7 @@ function App() {
 
     if (!saveItems(nextItems)) {
       setItems(previous);
-      window.alert(SAVE_FAILED_MESSAGE);
+      void showAlert(SAVE_FAILED_MESSAGE);
       return false;
     }
 
@@ -301,7 +310,7 @@ function App() {
 
     if (!saveCategories(normalized)) {
       setCategories(previous);
-      window.alert(SAVE_FAILED_MESSAGE);
+      void showAlert(SAVE_FAILED_MESSAGE);
       return false;
     }
 
@@ -408,7 +417,7 @@ function App() {
       form.notifyDaysBefore === "" ? undefined : Number(form.notifyDaysBefore);
 
     if (!name || !expiryDate || !category) {
-      window.alert("商品名、賞味期限、カテゴリを入力してください。");
+      void showAlert("商品名、賞味期限、カテゴリを入力してください。");
       return;
     }
 
@@ -546,14 +555,14 @@ function App() {
     );
   }
 
-  function deleteItem(id: string) {
+  async function deleteItem(id: string) {
     setOpenMenuId(null);
-    if (!window.confirm("この商品を削除しますか？")) return;
+    if (!(await showConfirm("この商品を削除しますか？"))) return;
     persistItems(items.filter((item) => item.id !== id));
   }
 
-  function resetAll() {
-    if (!window.confirm("すべてのデータを削除しますか？")) return;
+  async function resetAll() {
+    if (!(await showConfirm("すべてのデータを削除しますか？"))) return;
     persistItems([]);
     setFilter("all");
     setCategoryFilter("all");
@@ -570,7 +579,7 @@ function App() {
         // 共有シートを閉じただけのときは何も言わない
         const message = error instanceof Error ? error.message : "";
         if (/cancel/i.test(message)) return;
-        window.alert("バックアップを書き出せませんでした。");
+        void showAlert("バックアップを書き出せませんでした。");
       });
       return;
     }
@@ -593,10 +602,10 @@ function App() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const backup = parseBackup(String(reader.result ?? ""));
-        const ok = window.confirm(
+        const ok = await showConfirm(
           `バックアップを読み込みます。現在のデータは置き換わります。\n\n商品: ${backup.items.length}件\nカテゴリ: ${backup.categories.length}件\n\nよろしいですか？`
         );
         if (!ok) return;
@@ -607,24 +616,24 @@ function App() {
         setCategoryFilter("all");
         setOpenMenuId(null);
         setIsMaintenanceOpen(false);
-        window.alert("バックアップを読み込みました。");
+        void showAlert("バックアップを読み込みました。");
       } catch (error) {
         const message = error instanceof Error ? error.message : "バックアップを読み込めませんでした。";
-        window.alert(message);
+        void showAlert(message);
       }
     };
     reader.onerror = () => {
-      window.alert("ファイルを読み込めませんでした。");
+      void showAlert("ファイルを読み込めませんでした。");
     };
     reader.readAsText(file);
   }
 
-  function addCategory() {
-    const name = window.prompt("追加するカテゴリ名を入力してください。");
+  async function addCategory() {
+    const name = await showPrompt("追加するカテゴリ名を入力してください。");
     const category = name?.trim();
     if (!category) return;
     if (categories.includes(category)) {
-      window.alert("同じ名前のカテゴリがあります。");
+      void showAlert("同じ名前のカテゴリがあります。");
       return;
     }
     if (persistCategories([...categories, category])) {
@@ -633,12 +642,12 @@ function App() {
     }
   }
 
-  function renameCategory(oldName: string) {
-    const name = window.prompt("新しいカテゴリ名を入力してください。", oldName);
+  async function renameCategory(oldName: string) {
+    const name = await showPrompt("新しいカテゴリ名を入力してください。", oldName);
     const newName = name?.trim();
     if (!newName || newName === oldName) return;
     if (categories.includes(newName)) {
-      window.alert("同じ名前のカテゴリがあります。");
+      void showAlert("同じ名前のカテゴリがあります。");
       return;
     }
 
@@ -652,9 +661,9 @@ function App() {
     if (form.category === oldName) updateForm("category", newName);
   }
 
-  function deleteCategory(name: string) {
+  async function deleteCategory(name: string) {
     if (categories.length <= 1) {
-      window.alert("カテゴリは1つ以上必要です。");
+      void showAlert("カテゴリは1つ以上必要です。");
       return;
     }
 
@@ -663,7 +672,7 @@ function App() {
 
     if (usedCount > 0) {
       const fallback = rest[0];
-      const ok = window.confirm(
+      const ok = await showConfirm(
         `「${name}」を使っている商品が${usedCount}件あります。削除すると「${fallback}」へ移動します。よろしいですか？`
       );
       if (!ok) return;
@@ -672,7 +681,7 @@ function App() {
           item.category === name ? { ...item, category: fallback, updatedAt: new Date().toISOString() } : item
         )
       );
-    } else if (!window.confirm(`「${name}」を削除しますか？`)) {
+    } else if (!(await showConfirm(`「${name}」を削除しますか？`))) {
       return;
     }
 
@@ -752,6 +761,7 @@ function App() {
             </ol>
           </section>
         </main>
+        {dialogElement}
       </div>
     );
   }
@@ -849,7 +859,22 @@ function App() {
         </section>
 
         <section className="item-list" aria-label="商品一覧">
-          {visibleItems.length === 0 && native && items.length === 0 ? (
+          {visibleItems.length === 0 && isIos && items.length === 0 ? (
+            <div className="empty-state">
+              <h2>まだ何も登録されていません</h2>
+              <p>右上の「追加」から登録できます。</p>
+              <div className="restore-hint">
+                <p>ブラウザ版から移る方は、書き出したバックアップを読み込めます。</p>
+                <button
+                  className="secondary-button small-button"
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  バックアップから戻す
+                </button>
+              </div>
+            </div>
+          ) : visibleItems.length === 0 && native && items.length === 0 ? (
             <div className="empty-state migrate-card">
               <h2>以前のデータを戻しますか？</h2>
               <p>
@@ -1212,6 +1237,8 @@ function App() {
           </section>
         </div>
       )}
+
+      {dialogElement}
     </div>
   );
 }

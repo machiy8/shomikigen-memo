@@ -871,3 +871,55 @@ textarea:focus {
   margin: 0 0 10px;
   line-height: 1.6;
 }
+
+/* ===== iPhone 版の初回の空の案内（ブラウザ版から移る人向けの控えめな一行） ===== */
+.restore-hint {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.restore-hint p {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+}
+
+.small-button {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+/* ===== アプリ内の確認・お知らせ（window.alert / confirm / prompt の代わり） ===== */
+.app-dialog-backdrop {
+  z-index: 30;
+  align-items: center;
+}
+
+.app-dialog {
+  width: min(100%, 400px);
+  color: var(--text);
+}
+
+.app-dialog-body {
+  display: grid;
+  gap: 14px;
+  padding: 18px 16px 14px;
+}
+
+.app-dialog-message {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-dialog-input {
+  width: 100%;
+}
+
+.app-dialog-ok {
+  min-width: 96px;
+}
