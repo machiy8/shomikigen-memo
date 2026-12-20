@@ -15,3 +15,7 @@ twa/build/
 twa/.gradle/
 twa/app/build/
 twa/local.properties
+# Apple の API 鍵・証明書（公開リポジトリなので絶対に入れない）
+*.p8
+*.p12
+*.mobileprovision
